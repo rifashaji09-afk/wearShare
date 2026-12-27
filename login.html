@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WearShare login</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">WearShare home</a></nav>
+<main><div class="box">
+  <h2 id="title">Log in</h2>
+  <div id="extra" hidden><input id="name" placeholder="Full name (for sign up)"><input id="phone" type="tel" placeholder="Phone number (for sign up)"><input id="address" placeholder="Address (for sign up)"></div>
+  <input id="email" type="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password (6+ characters)">
+  <button id="login">Log in</button>
+  <button id="signup">Sign up</button>
+  <p id="msg" role="status"></p>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const as = new URLSearchParams(location.search).get("as") || "donor";
+$("title").textContent = ({donor:"Donor", volunteer:"Volunteer", admin:"Admin"}[as] || "Donor") + " login";
+$("extra").hidden = as === "admin";
+$("signup").hidden = as === "admin";
+
+$("login").onclick = async () => {
+  const { error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("password").value });
+  if (error) $("msg").textContent = error.message;
+  else location.href = "dashboard.html";
+};
+
+$("signup").onclick = async () => {
+  if (["name", "phone", "address"].some(id => !$(id).value.trim()))
+    return $("msg").textContent = "Enter your name, phone number and address.";
+  const { data, error } = await db.auth.signUp({
+    email: $("email").value,
+    password: $("password").value,
+    options: { data: { full_name: $("name").value, phone: $("phone").value, address: $("address").value, wants_volunteer: String(as === "volunteer") } }
+  });
+  if (error) $("msg").textContent = error.message;
+  else if (data.session) location.href = "dashboard.html";
+  else $("msg").textContent = "Check your email to confirm, then log in.";
+};
+</script>
+</body>
+</html>
