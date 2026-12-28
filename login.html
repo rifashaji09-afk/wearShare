@@ -1,76 +1,474 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WearShare login</title>
+<title>WearShare Login</title>
 <link rel="stylesheet" href="style.css">
-</head>
-<body>
-<nav><a href="index.html">WearShare home</a></nav>
-<main><div class="box">
-  <h2 id="title">Log in</h2>
-  <div id="extra" hidden><input id="name" placeholder="Full name (for sign up)"><input id="phone" type="tel" placeholder="Phone number (for sign up)"><input id="address" placeholder="Address (for sign up)"></div>
-  <input id="email" type="email" placeholder="Email">
-  <input id="password" type="password" placeholder="Password (6+ characters)">
-  <button id="login">Log in</button>
-  <button id="signup">Sign up</button>
-  <p id="msg" role="status"></p>
-</div></main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js"></script>
-<script>
-const $ = id => document.getElementById(id);
-const as = new URLSearchParams(location.search).get("as") || "donor";
-$("title").textContent = ({donor:"Donor", volunteer:"Volunteer", admin:"Admin"}[as] || "Donor") + " login";
-$("extra").hidden = as === "admin";
-$("signup").hidden = as === "admin";
 
-const say = t => $("msg").textContent = t;
-const busy = b => { $("login").disabled = b; $("signup").disabled = b; };
-const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+<style>
+[hidden] {
+  display: none !important;
+}
+
+.auth-options {
+  display: grid;
+  gap: 18px;
+  margin-top: 25px;
+}
+
+.auth-option {
+  width: 100%;
+  padding: 20px;
+  text-align: left;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.auth-option h3 {
+  margin: 0 0 8px;
+}
+
+.auth-option p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.back-button {
+  margin-top: 12px;
+}
+
+.forgot-button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 8px 0;
+}
+</style>
+</head>
+
+<body>
+
+<nav>
+  <a href="index.html">WearShare home</a>
+</nav>
+
+<main>
+<div class="box">
+
+  <!-- VOLUNTEER WELCOME PAGE -->
+
+  <section id="choice" hidden>
+
+    <h2>Welcome, Volunteer!</h2>
+
+    <p>Join us in making a difference.</p>
+
+    <div class="auth-options">
+
+      <button type="button"
+              class="auth-option"
+              id="chooseLogin">
+
+        <h3>Volunteer Login</h3>
+
+        <p>Already have an account? Login here.</p>
+
+      </button>
+
+      <button type="button"
+              class="auth-option"
+              id="chooseSignup">
+
+        <h3>Create Account / Sign Up</h3>
+
+        <p>New volunteer? Register here.</p>
+
+      </button>
+
+    </div>
+
+  </section>
+
+
+  <!-- LOGIN AND SIGNUP FORM -->
+
+  <section id="auth" hidden>
+
+    <h2 id="title">Login</h2>
+
+    <!-- SIGNUP DETAILS -->
+
+    <div id="extra" hidden>
+
+      <input
+        id="name"
+        type="text"
+        placeholder="Full Name">
+
+      <input
+        id="phone"
+        type="tel"
+        placeholder="Phone Number">
+
+      <input
+        id="address"
+        type="text"
+        placeholder="Address">
+
+    </div>
+
+    <input
+      id="email"
+      type="email"
+      placeholder="Email Address">
+
+    <input
+      id="password"
+      type="password"
+      placeholder="Password">
+
+    <!-- CONFIRM PASSWORD -->
+
+    <div id="confirmWrap" hidden>
+
+      <input
+        id="confirmPassword"
+        type="password"
+        placeholder="Confirm Password">
+
+    </div>
+
+    <button type="button" id="login">
+      Log in
+    </button>
+
+    <button type="button" id="signup">
+      Sign up
+    </button>
+
+    <button
+      type="button"
+      id="forgot"
+      class="forgot-button"
+      hidden>
+      Forgot Password?
+    </button>
+
+    <button
+      type="button"
+      id="back"
+      class="back-button"
+      hidden>
+      Back
+    </button>
+
+    <p id="msg" role="status"></p>
+
+  </section>
+
+</div>
+</main>
+
+
+<!-- SUPABASE -->
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+
+<script src="config.js"></script>
+
+
+<script>
+
+const $ = id => document.getElementById(id);
+
+const params = new URLSearchParams(location.search);
+
+const as = params.get("as") || "donor";
+
+const mode = params.get("mode");
+
+const isVolunteer = as === "volunteer";
+
+
+// VOLUNTEER WELCOME PAGE
+
+const showChoice =
+  isVolunteer && mode !== "login" && mode !== "signup";
+
+$("choice").hidden = !showChoice;
+
+$("auth").hidden = showChoice;
+
+
+// LOGIN OPTION
+
+$("chooseLogin").onclick = () => {
+
+  location.href =
+    "login.html?as=volunteer&mode=login";
+
+};
+
+
+// SIGNUP OPTION
+
+$("chooseSignup").onclick = () => {
+
+  location.href =
+    "login.html?as=volunteer&mode=signup";
+
+};
+
+
+// FORM SETTINGS
+
+if (!showChoice) {
+
+  const isSignup =
+    isVolunteer
+      ? mode === "signup"
+      : as !== "admin";
+
+  $("title").textContent =
+    isVolunteer
+      ? (isSignup ? "Create Volunteer Account" : "Volunteer Login")
+      : ({donor:"Donor",admin:"Admin"}[as] || "Donor") + " login";
+
+  $("extra").hidden =
+    as === "admin" || !isSignup;
+
+  $("login").hidden =
+    isVolunteer && isSignup;
+
+  $("signup").hidden =
+    as === "admin" || (isVolunteer && !isSignup);
+
+  $("confirmWrap").hidden =
+    !(isVolunteer && isSignup);
+
+  $("back").hidden = !isVolunteer;
+
+  $("forgot").hidden =
+    !(isVolunteer && !isSignup);
+
+}
+
+
+// MESSAGE
+
+const say = message => {
+
+  $("msg").textContent = message;
+
+};
+
+
+// BUTTON LOADING
+
+const busy = state => {
+
+  $("login").disabled = state;
+
+  $("signup").disabled = state;
+
+};
+
+
+// EMAIL VALIDATION
+
+const emailOk = email =>
+
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+
+
+// BACK BUTTON
+
+$("back").onclick = () => {
+
+  location.href = "login.html?as=volunteer";
+
+};
+
+
+// VOLUNTEER / DONOR LOGIN
 
 $("login").onclick = async () => {
+
   const email = $("email").value.trim();
+
   const password = $("password").value;
-  if (!emailOk(email) || !password) return say("Enter a valid email and password.");
+
+  if (!emailOk(email) || !password) {
+
+    return say("Enter a valid email and password.");
+
+  }
+
   busy(true);
-  const { data, error } = await db.auth.signInWithPassword({ email, password });
+
+  const {data, error} =
+    await db.auth.signInWithPassword({
+
+      email,
+
+      password
+
+    });
+
   if (error) {
+
     busy(false);
-    return say(/confirm/i.test(error.message)
-      ? "Please confirm your email first. Check your inbox for the link."
-      : error.message);
+
+    return say(
+      /confirm/i.test(error.message)
+        ? "Please confirm your email first. Check your inbox."
+        : error.message
+    );
+
   }
+
   if (!data.user || !data.user.email_confirmed_at) {
+
     await db.auth.signOut();
+
     busy(false);
-    return say("Please confirm your email first. Check your inbox for the link.");
+
+    return say("Please confirm your email first.");
+
   }
+
   location.href = "dashboard.html";
+
 };
 
+
+// VOLUNTEER / DONOR SIGNUP
+
 $("signup").onclick = async () => {
+
   const email = $("email").value.trim();
+
   const password = $("password").value;
-  if (["name", "phone", "address"].some(id => !$(id).value.trim()))
+
+  if (["name","phone","address"].some(
+
+    id => !$(id).value.trim()
+
+  )) {
+
     return say("Enter your name, phone number and address.");
-  if (!emailOk(email)) return say("Enter a valid email address.");
-  if (password.length < 6) return say("Password must be at least 6 characters.");
+
+  }
+
+  if (!emailOk(email)) {
+
+    return say("Enter a valid email address.");
+
+  }
+
+  if (password.length < 6) {
+
+    return say("Password must be at least 6 characters.");
+
+  }
+
+  if (
+    isVolunteer &&
+    password !== $("confirmPassword").value
+  ) {
+
+    return say("Passwords do not match.");
+
+  }
+
   busy(true);
-  const { data, error } = await db.auth.signUp({
+
+  const {data,error} = await db.auth.signUp({
+
     email,
+
     password,
+
     options: {
-      emailRedirectTo: location.origin + "/login.html?as=" + as,
-      data: { full_name: $("name").value.trim(), phone: $("phone").value.trim(), address: $("address").value.trim(), wants_volunteer: String(as === "volunteer") }
+
+      emailRedirectTo:
+
+        location.origin +
+        "/login.html?as=" + as + "&mode=login",
+
+      data: {
+
+        full_name: $("name").value.trim(),
+
+        phone: $("phone").value.trim(),
+
+        address: $("address").value.trim(),
+
+        wants_volunteer: String(as === "volunteer")
+
+      }
+
     }
+
   });
+
   busy(false);
-  if (error) return say(error.message);
-  if (data.session) await db.auth.signOut();
-  say("Check your email and tap the confirmation link, then log in.");
+
+  if (error) {
+
+    return say(error.message);
+
+  }
+
+  if (data.session) {
+
+    await db.auth.signOut();
+
+  }
+
+  say(
+    "Check your email and tap the confirmation link, then log in."
+  );
+
 };
+
+
+// FORGOT PASSWORD
+
+$("forgot").onclick = async () => {
+
+  const email = $("email").value.trim();
+
+  if (!emailOk(email)) {
+
+    return say("Enter your registered email address first.");
+
+  }
+
+  const {error} = await db.auth.resetPasswordForEmail(
+
+    email,
+
+    {
+      redirectTo: location.origin + "/login.html?as=volunteer"
+    }
+
+  );
+
+  if (error) {
+
+    return say(error.message);
+
+  }
+
+  say("Password reset link sent. Please check your email.");
+
+};
+
 </script>
+
 </body>
 </html>
