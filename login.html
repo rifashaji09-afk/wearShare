@@ -26,23 +26,50 @@ $("title").textContent = ({donor:"Donor", volunteer:"Volunteer", admin:"Admin"}[
 $("extra").hidden = as === "admin";
 $("signup").hidden = as === "admin";
 
+const say = t => $("msg").textContent = t;
+const busy = b => { $("login").disabled = b; $("signup").disabled = b; };
+const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+
 $("login").onclick = async () => {
-  const { error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("password").value });
-  if (error) $("msg").textContent = error.message;
-  else location.href = "dashboard.html";
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  if (!emailOk(email) || !password) return say("Enter a valid email and password.");
+  busy(true);
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  if (error) {
+    busy(false);
+    return say(/confirm/i.test(error.message)
+      ? "Please confirm your email first. Check your inbox for the link."
+      : error.message);
+  }
+  if (!data.user || !data.user.email_confirmed_at) {
+    await db.auth.signOut();
+    busy(false);
+    return say("Please confirm your email first. Check your inbox for the link.");
+  }
+  location.href = "dashboard.html";
 };
 
 $("signup").onclick = async () => {
+  const email = $("email").value.trim();
+  const password = $("password").value;
   if (["name", "phone", "address"].some(id => !$(id).value.trim()))
-    return $("msg").textContent = "Enter your name, phone number and address.";
+    return say("Enter your name, phone number and address.");
+  if (!emailOk(email)) return say("Enter a valid email address.");
+  if (password.length < 6) return say("Password must be at least 6 characters.");
+  busy(true);
   const { data, error } = await db.auth.signUp({
-    email: $("email").value,
-    password: $("password").value,
-    options: { data: { full_name: $("name").value, phone: $("phone").value, address: $("address").value, wants_volunteer: String(as === "volunteer") } }
+    email,
+    password,
+    options: {
+      emailRedirectTo: location.origin + "/login.html?as=" + as,
+      data: { full_name: $("name").value.trim(), phone: $("phone").value.trim(), address: $("address").value.trim(), wants_volunteer: String(as === "volunteer") }
+    }
   });
-  if (error) $("msg").textContent = error.message;
-  else if (data.session) location.href = "dashboard.html";
-  else $("msg").textContent = "Check your email to confirm, then log in.";
+  busy(false);
+  if (error) return say(error.message);
+  if (data.session) await db.auth.signOut();
+  say("Check your email and tap the confirmation link, then log in.");
 };
 </script>
 </body>
