@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WearShare Admin</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.stat{background:#fff;border-radius:8px;padding:14px;border-top:5px solid var(--sun)}
+.stat b{display:block;font-size:30px;color:var(--denim)}
+.rows{list-style:none;padding:0}
+.rows li{background:#fff;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.rows button{margin-left:8px}
+</style>
+</head>
+<body>
+<nav><a href="index.html">WearShare home</a><a href="#" id="logout">Log out</a></nav>
+<main>
+  <h1>Admin dashboard</h1>
+  <p id="msg" role="status">Loading…</p>
+  <div class="stats" id="stats"></div>
+  <h2>Volunteer requests</h2><ul class="rows" id="requests"></ul>
+  <h2>Volunteers</h2><ul class="rows" id="volunteers"></ul>
+  <h2>Donors</h2><ul class="rows" id="donors"></ul>
+  <h2>Donations</h2><ul class="rows" id="donations"></ul>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const who = p => p ? (p.full_name || "No name") + ", Phone: " + (p.phone || "none") + ", Address: " + (p.address || "none") : "unknown";
+
+$("logout").onclick = async e => { e.preventDefault(); await db.auth.signOut(); location.href = "index.html"; };
+
+function button(label, action) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = action;
+  return b;
+}
+
+function fill(id, items, text, buttons = () => []) {
+  $(id).replaceChildren(...items.map(item => {
+    const li = document.createElement("li");
+    li.append(text(item), ...buttons(item));
+    return li;
+  }));
+  if (!items.length) $(id).textContent = "None yet.";
+}
+
+async function setVolunteer(id, approve) {
+  const { error } = await db.rpc("set_volunteer", { target: id, approve });
+  if (error) alert(error.message);
+  load();
+}
+
+async function removeDonation(id) {
+  if (!confirm("Delete this donation for good?")) return;
+  const { data, error } = await db.from("donations").delete().eq("id", id).select();
+  if (error || !data.length) alert("Could not delete. Check that admin.sql was run in Supabase.");
+  load();
+}
+
+async function load() {
+  const people = await db.from("profiles").select("*").order("full_name");
+  const gifts = await db.from("donations")
+    .select("*, donor:profiles!donor_id(full_name,phone,address), volunteer:profiles!volunteer_id(full_name,phone,address)")
+    .order("created_at", { ascending: false });
+  const error = people.error || gifts.error;
+  if (error) return $("msg").textContent = error.message;
+  $("msg").textContent = "";
+
+  const requests = people.data.filter(p => p.role === "donor" && p.volunteer_requested);
+  const volunteers = people.data.filter(p => p.role === "volunteer");
+  const donors = people.data.filter(p => p.role === "donor" && !p.volunteer_requested);
+
+  $("stats").replaceChildren(...[
+    ["Donors", donors.length],
+    ["Volunteers", volunteers.length],
+    ["Requests", requests.length],
+    ["Donations", gifts.data.length],
+    ["Awaiting pickup", gifts.data.filter(d => !d.volunteer_id).length]
+  ].map(([label, n]) => {
+    const div = document.createElement("div");
+    const b = document.createElement("b");
+    div.className = "stat";
+    b.textContent = n;
+    div.append(b, label);
+    return div;
+  }));
+
+  fill("requests", requests, who, p => [
+    button("Approve", () => setVolunteer(p.id, true)),
+    button("Reject", () => setVolunteer(p.id, false))
+  ]);
+  fill("volunteers", volunteers, who, p => [
+    button("Remove", () => confirm("Remove this volunteer?") && setVolunteer(p.id, false))
+  ]);
+  fill("donors", donors, who);
+  fill("donations", gifts.data,
+    d => d.item + " × " + d.quantity + ". Donor: " + who(d.donor) +
+      (d.volunteer_id ? ". Picked by: " + who(d.volunteer) : ". Waiting for pickup"),
+    d => [button("Delete", () => removeDonation(d.id))]);
+}
+
+async function start() {
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return location.href = "login.html?as=admin";
+  const { data: me } = await db.from("profiles").select("role").eq("id", user.id).single();
+  if (me?.role !== "admin") return location.href = "dashboard.html";
+  load();
+}
+start();
+</script>
+</body>
+</html>
