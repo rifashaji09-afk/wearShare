@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WearShare dashboard</title>
+<title>WearShare volunteer</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,98 +11,92 @@
 <main>
   <h2 id="hello">Loading…</h2>
   <p id="info"></p>
-  <ul id="list"></ul>
-  <div id="form" class="box" hidden>
-    <h3>Donate clothes</h3>
-    <input id="item" placeholder="What clothes? e.g. winter jackets">
-    <input id="qty" type="number" min="1" placeholder="How many?">
-    <button id="donate">Donate</button>
+  <div id="work" hidden>
+    <h3>Available pickups</h3>
+    <ul id="available"></ul>
+    <h3>My tasks</h3>
+    <ul id="mine"></ul>
+    <h3>Delivered</h3>
+    <ul id="done"></ul>
   </div>
-  <h3>Donations</h3>
-  <ul id="donations"></ul>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
+const loginPage = "login.html?as=volunteer&mode=login";
+let uid;
+
 $("logout").onclick = async e => { e.preventDefault(); await db.auth.signOut(); location.href = "index.html"; };
 
 async function load() {
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return location.href = "login.html";
-  const { data: me, error } = await db.from("profiles").select("*").eq("id", user.id).single();
+  if (!user) return location.href = loginPage;
+  uid = user.id;
+  const { data: me, error } = await db.from("profiles").select("*").eq("id", uid).single();
   if (error) return $("hello").textContent = error.message;
-  $("hello").textContent = "Hello, " + (me.full_name || user.email) + " (" + me.role + ")";
-  role = me.role;
-  $("form").hidden = !(me.role === "donor" && !me.volunteer_requested);
-  loadDonations();
-  if (me.role === "admin") return loadRequests();
-  $("info").textContent = me.role === "volunteer" ? "You are an approved volunteer."
-    : me.volunteer_requested ? "Your volunteer request is waiting for admin approval."
-    : "Thank you for being a donor.";
-}
-
-async function loadRequests() {
-  $("info").textContent = "Volunteers and volunteer requests:";
-  const { data, error } = await db.from("profiles").select("*")
-    .or("role.eq.volunteer,volunteer_requested.eq.true").neq("role", "admin");
-  if (error) return $("info").textContent = error.message;
-  $("list").replaceChildren();
-  for (const p of data) {
-    const li = document.createElement("li");
-    li.textContent = (p.full_name || "No name") + " (" + (p.role === "volunteer" ? "approved" : "waiting") + ") " + contact(p) + " ";
-    if (p.role !== "volunteer") li.append(button("Approve", p.id, true));
-    li.append(button(p.role === "volunteer" ? "Remove" : "Reject", p.id, false));
-    $("list").append(li);
+  $("hello").textContent = "Hello, " + (me.full_name || user.email);
+  if (me.role !== "volunteer") {
+    $("info").textContent = me.volunteer_requested
+      ? "Your volunteer request is waiting for admin approval."
+      : "This page is only for volunteers.";
+    return;
   }
+  $("info").textContent = "You are an approved volunteer.";
+  $("work").hidden = false;
+  loadDonations();
 }
-
-function button(label, id, approve) {
-  const b = document.createElement("button");
-  b.textContent = label;
-  b.onclick = async () => {
-    const { error } = await db.rpc("set_volunteer", { target: id, approve });
-    if (error) alert(error.message); else { loadRequests(); loadDonations(); }
-  };
-  return b;
-}
-let role;
-const contact = p => "Phone: " + (p.phone || "none") + ", Address: " + (p.address || "none");
 
 async function loadDonations() {
   const { data, error } = await db.from("donations")
-    .select("*, donor:profiles!donor_id(full_name,phone,address), volunteer:profiles!volunteer_id(full_name,phone,address)")
+    .select("*, donor:profiles!donor_id(full_name,phone,address)")
     .order("created_at", { ascending: false });
-  if (error) return $("donations").textContent = error.message;
-  $("donations").replaceChildren();
-  if (!data.length) $("donations").textContent = "No donations to show yet.";
+  if (error) return $("info").textContent = error.message;
+
+  ["available", "mine", "done"].forEach(id => $(id).replaceChildren());
+
   for (const d of data) {
-    const li = document.createElement("li");
-    let text = d.item + " × " + d.quantity + (d.volunteer_id ? " (pickup taken)" : " (waiting for pickup)");
-    if (role !== "donor" && d.donor) text += ". Donor: " + d.donor.full_name + ", " + contact(d.donor);
-    if (role === "admin" && d.volunteer) text += ". Volunteer: " + d.volunteer.full_name + ", " + contact(d.volunteer);
-    li.textContent = text + " ";
-    if (role === "volunteer" && !d.volunteer_id) {
-      const b = document.createElement("button");
-      b.textContent = "I will pick this up";
-      b.onclick = async () => {
-        const { error } = await db.rpc("claim_donation", { donation: d.id });
-        if (error) alert(error.message);
-        loadDonations();
-      };
-      li.append(b);
+    if (!d.volunteer_id) {
+      addItem("available", d, "I will pick this up", "claim_donation", { donation: d.id });
+    } else if (d.volunteer_id === uid) {
+      if (d.status === "delivered") addItem("done", d);
+      else if (d.status === "picked_up") addItem("mine", d, "Delivered", "update_donation_status", { donation: d.id, new_status: "delivered" });
+      else addItem("mine", d, "Picked up", "update_donation_status", { donation: d.id, new_status: "picked_up" });
     }
-    $("donations").append(li);
   }
+
+  ["available", "mine", "done"].forEach(id => {
+    if (!$(id).children.length) {
+      const li = document.createElement("li");
+      li.textContent = "Nothing here yet.";
+      $(id).append(li);
+    }
+  });
 }
 
-$("donate").onclick = async () => {
-  const { error } = await db.from("donations")
-    .insert({ item: $("item").value.trim(), quantity: Number($("qty").value) });
-  if (error) return alert("Could not save. Enter the clothes and a number of 1 or more.");
-  $("item").value = $("qty").value = "";
-  loadDonations();
-};
+function addItem(listId, d, label, fn, args) {
+  const li = document.createElement("li");
+  let text = d.item + " × " + d.quantity;
+  if (d.volunteer_id && d.donor) {
+    text += ". Donor: " + d.donor.full_name
+      + ", Phone: " + (d.donor.phone || "none")
+      + ", Address: " + (d.donor.address || "none");
+  }
+  li.textContent = text + " ";
+  if (label) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = async () => {
+      b.disabled = true;
+      const { error } = await db.rpc(fn, args);
+      if (error) alert(error.message);
+      loadDonations();
+    };
+    li.append(b);
+  }
+  $(listId).append(li);
+}
+
 load();
 </script>
 </body>
